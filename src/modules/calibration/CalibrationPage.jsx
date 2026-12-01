@@ -1,11 +1,14 @@
 import { useState, useEffect } from 'react'
 import { Plus, ChevronLeft, Trash2, Copy, CheckCircle, XCircle, Pencil, FileText, Download } from 'lucide-react'
 import { jsPDF } from 'jspdf'
+import {
+  calcError, calcPctError, isPass, getSpan, calcOverallError, parsePoints,
+  buildRows as buildRowsCalc, rowsPass, switchSpan, switchPass, validateSetup,
+} from './calc'
 
-const STORAGE_KEY = 'cie_calibrations_v1'
-function load() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [] } catch { return [] } }
-function save(d) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(d)) } catch (e) { console.error('Calibration save failed', e) } }
-const newId = () => Date.now()
+import { DATA_KEYS, loadJSON, saveJSON, newId } from '../../lib/storage'
+const load = () => loadJSON(DATA_KEYS.calibrations)
+const save = (d) => saveJSON(DATA_KEYS.calibrations, d)
 
 // ── Instrument types ──────────────────────────────────────────────
 // outputMode:
@@ -66,26 +69,6 @@ const TYPES = [
 
 function getType(id) { return TYPES.find(t => t.id === id) || TYPES[0] }
 
-// ── Error calculation helpers ─────────────────────────────────────
-function calcError(measured, expected) {
-  const m = parseFloat(measured), e = parseFloat(expected)
-  if (isNaN(m) || isNaN(e)) return null
-  return m - e
-}
-
-function calcPctError(err, span) {
-  if (err === null || !span) return null
-  return (err / span) * 100
-}
-
-function isPass(err, tol, tolMode, span) {
-  if (err === null) return null
-  if (tolMode === 'pct') return Math.abs(calcPctError(err, span)) <= tol
-  return Math.abs(err) <= tol
-}
-
-function getSpan(lo, hi) { return Math.abs(parseFloat(hi) - parseFloat(lo)) || 1 }
-
 // ── Pass badge ────────────────────────────────────────────────────
 function PassBadge({ pass }) {
   if (pass === null || pass === undefined) return null
@@ -123,7 +106,7 @@ function ReadingTable({ rows, onChange, tol, tolMode, lo, hi, type, readOnly = f
           {rows.map((row, i) => {
             const err = calcError(row.measured, row.expected)
             const pctErr = calcPctError(err, outputSpan)
-            const pass = isPass(err, tol, tolMode, outputSpan)
+            const pass = isPass(err, tol, tolMode, outputSpan, span)
             return (
               <tr key={i} style={{ borderBottom: '1px solid var(--border)' }}>
                 <td style={{ padding: '4px 6px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{row.input}</td>
@@ -165,7 +148,7 @@ function SwitchTable({ data, onChange, readOnly, unit, setpoint, reset, tol, tol
         const val = data?.[f.key] || ''
         const sp = parseFloat(f.key.startsWith('trip') ? setpoint : reset)
         const err = val ? parseFloat(val) - sp : null
-        const span = Math.abs(parseFloat(setpoint) - parseFloat(reset)) || 1
+        const span = switchSpan(setpoint, reset)
         const pass = isPass(err, tol, tolMode, span)
         const pctErr = calcPctError(err, span)
         return (
@@ -195,24 +178,6 @@ function SwitchTable({ data, onChange, readOnly, unit, setpoint, reset, tol, tol
   )
 }
 
-// ── Overall error summary ─────────────────────────────────────────
-function calcOverallError(rows, tol, tolMode, lo, hi, outputMode) {
-  const span = getSpan(lo, hi)
-  const outputSpan = outputMode === 'mA' ? 16 : span
-  let maxAbsErr = 0, maxPctErr = 0, allPass = true
-  rows.forEach(row => {
-    const err = calcError(row.measured, row.expected)
-    if (err !== null) {
-      const abs = Math.abs(err)
-      const pct = Math.abs(calcPctError(err, outputSpan))
-      if (abs > maxAbsErr) maxAbsErr = abs
-      if (pct > maxPctErr) maxPctErr = pct
-      if (!isPass(err, tol, tolMode, outputSpan)) allPass = false
-    }
-  })
-  return { maxAbsErr: maxAbsErr.toFixed(4), maxPctErr: maxPctErr.toFixed(2), allPass }
-}
-
 // ── Calibration wizard (new + edit) ──────────────────────────────
 function CalibWizard({ onSave, onClose, existing = null }) {
   const isEdit = !!existing
@@ -239,35 +204,13 @@ function CalibWizard({ onSave, onClose, existing = null }) {
   const [asLeft, setAsLeft] = useState(existing?.asLeft || [])
 
   const type = getType(typeId)
-  const tolVal = parseFloat(tol) || 2
+  const tolVal = parseFloat(tol)
   const effectiveUnit = unit.trim() || type.defaultInputUnit || ''
 
-  const getPoints = () => {
-    if (customPoints.trim()) {
-      return customPoints.split(',').map(s => parseFloat(s.trim())).filter(n => !isNaN(n))
-    }
-    return type.defaultPoints || PCT_POINTS_5
-  }
+  const buildRows = () =>
+    buildRowsCalc(parsePoints(customPoints, type.defaultPoints || PCT_POINTS_5), lo, hi, type.outputMode)
 
-  const buildRows = () => {
-    const pts = getPoints()
-    const loN = parseFloat(lo), hiN = parseFloat(hi)
-    const span = hiN - loN
-    return pts.map(pt => {
-      // pt = % of span (0–100). Calculate the actual engineering value at that %
-      const inputVal = (loN + (pt / 100) * span).toFixed(3)
-      if (type.outputMode === 'mA') {
-        // Expected mA output for this % of span
-        const expectedMa = (4 + (pt / 100) * 16).toFixed(3)
-        return { input: inputVal, expected: expectedMa, measured: '' }
-      } else {
-        // Direct: instrument should read same value as reference
-        return { input: inputVal, expected: inputVal, measured: '' }
-      }
-    })
-  }
-
-  const goToAsFound = () => { if (!type.isSwitch) setAsFound(buildRows()); setStep(1) }
+  const goToAsFound = () => { if (problems.length) return; if (!type.isSwitch) setAsFound(buildRows()); setStep(1) }
   const goToAsLeft = () => {
     if (!type.isSwitch) {
       const rows = buildRows().map((r, i) => ({ ...r, measured: asFound[i]?.measured || '' }))
@@ -279,24 +222,9 @@ function CalibWizard({ onSave, onClose, existing = null }) {
   const updateRow = (setter, idx, field, val) =>
     setter(prev => prev.map((r, i) => i === idx ? { ...r, [field]: val } : r))
 
-  const checkRowsPass = (rows) => {
-    const span = getSpan(lo, hi)
-    const outputSpan = type.outputMode === 'mA' ? 16 : span
-    return rows.every(r => {
-      const e = calcError(r.measured, r.expected)
-      return isPass(e, tolVal, tolMode, outputSpan) !== false
-    })
-  }
-
-  const checkSwitchPass = (sw) => {
-    const sp = parseFloat(setpoint), rp = parseFloat(resetPoint)
-    const span = Math.abs(sp - rp) || 1
-    const expected = { tripUp: sp, resetUp: rp, tripDown: sp, resetDown: rp }
-    return Object.entries(expected).every(([k, exp]) => {
-      const err = sw[k] ? parseFloat(sw[k]) - exp : null
-      return err === null || isPass(err, tolVal, tolMode, span) !== false
-    })
-  }
+  const checkRowsPass = (rows) => rowsPass(rows, tolVal, tolMode, lo, hi, type.outputMode)
+  const checkSwitchPass = (sw) => switchPass(sw, setpoint, resetPoint, tolVal, tolMode)
+  const problems = validateSetup({ isSwitch: type.isSwitch, lo, hi, tol, setpoint, resetPoint, customPoints })
 
   const finish = () => {
     onSave({
@@ -341,7 +269,7 @@ function CalibWizard({ onSave, onClose, existing = null }) {
               {step === 0 ? 'Step 1/3 — Setup' : step === 1 ? 'Step 2/3 — As-Found' : 'Step 3/3 — As-Left'}
             </p>
           </div>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-faint)', fontSize: '18px' }}>✕</button>
+          <button onClick={onClose} aria-label="Close" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-faint)', fontSize: '18px' }}>✕</button>
         </div>
 
         {/* Progress bar */}
@@ -467,6 +395,12 @@ function CalibWizard({ onSave, onClose, existing = null }) {
               </div>
             )}
 
+            {problems.length > 0 && (
+              <ul role="alert" style={{ margin: 0, paddingLeft: '16px', fontSize: '11px', color: '#f87171' }}>
+                {problems.map(p => <li key={p}>{p}</li>)}
+              </ul>
+            )}
+
             {/* Notes */}
             <div>
               {lbl('Notes')}
@@ -521,6 +455,7 @@ function CalibWizard({ onSave, onClose, existing = null }) {
           )}
           {step < 2
             ? <button onClick={step === 0 ? goToAsFound : goToAsLeft}
+                      disabled={step === 0 && problems.length > 0}
                       style={{ flex: 2, padding: '11px', borderRadius: '10px', border: 'none', background: 'var(--amber)', color: 'var(--bg)', fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}>
                 Next →
               </button>
@@ -598,7 +533,7 @@ function exportCSV(r) {
   const rowCSV = (phase, row) => {
     const err = calcError(row.measured, row.expected)
     const pct = calcPctError(err, outputSpan)
-    const pass = isPass(err, r.tol, r.tolMode, outputSpan)
+    const pass = isPass(err, r.tol, r.tolMode, outputSpan, span)
     return `${phase},${row.input},${row.expected},${row.measured || ''},${pct !== null ? pct.toFixed(3) : ''},${pass === null ? '' : pass ? 'PASS' : 'FAIL'}`
   }
 
@@ -692,7 +627,7 @@ function exportPDF(r) {
     rows.forEach(row => {
       const err = calcError(row.measured, row.expected)
       const pct = calcPctError(err, outputSpan)
-      const rowPass = isPass(err, r.tol, r.tolMode, outputSpan)
+      const rowPass = isPass(err, r.tol, r.tolMode, outputSpan, span)
       const pctStr = pct !== null ? (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%' : '—'
       const ec = rowPass === null ? [100,116,139] : rowPass ? [34,197,94] : [239,68,68]
       const vals = [row.input, row.expected, row.measured || '—', pctStr, rowPass === null ? '' : rowPass ? '✓' : '✗']
@@ -763,16 +698,16 @@ function CalibRecord({ record: r, onBack, onDelete, onEdit }) {
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       {/* Header */}
       <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 12px', borderBottom: '1px solid var(--border)', background: 'var(--bg-light)' }}>
-        <button onClick={onBack} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-faint)', padding: '2px' }}><ChevronLeft size={20} /></button>
+        <button onClick={onBack} aria-label="Back" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-faint)', padding: '2px' }}><ChevronLeft size={20} /></button>
         <div style={{ flex: 1 }}>
           <p style={{ margin: 0, fontSize: '13px', fontWeight: 600, color: 'var(--text)' }}>{r.tag}</p>
           <p style={{ margin: 0, fontSize: '10px', color: 'var(--text-faint)' }}>{type.label} · {fmtDateTime(r.updatedAt || r.createdAt)}</p>
         </div>
-        <button onClick={() => onEdit(r)} title="Edit"     style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '3px', color: 'var(--text-faint)' }}><Pencil   size={14} /></button>
-        <button onClick={copyText}        title="Copy text" style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '3px', color: copied ? 'var(--amber)' : 'var(--text-faint)' }}><Copy     size={14} /></button>
-        <button onClick={() => exportCSV(r)} title="CSV"  style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '3px', color: 'var(--text-faint)' }}><Download size={14} /></button>
-        <button onClick={() => exportPDF(r)} title="PDF"  style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '3px', color: 'var(--text-faint)' }}><FileText size={14} /></button>
-        <button onClick={() => onDelete(r.id)}            style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '3px', color: '#ef4444' }}><Trash2   size={14} /></button>
+        <button onClick={() => onEdit(r)} title="Edit" aria-label="Edit" style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '3px', color: 'var(--text-faint)' }}><Pencil   size={14} /></button>
+        <button onClick={copyText}        title="Copy text" aria-label="Copy text" style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '3px', color: copied ? 'var(--amber)' : 'var(--text-faint)' }}><Copy     size={14} /></button>
+        <button onClick={() => exportCSV(r)} title="CSV" aria-label="Export CSV" style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '3px', color: 'var(--text-faint)' }}><Download size={14} /></button>
+        <button onClick={() => exportPDF(r)} title="PDF" aria-label="Export PDF" style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '3px', color: 'var(--text-faint)' }}><FileText size={14} /></button>
+        <button onClick={() => { if (window.confirm(`Delete calibration ${r.tag}?`)) onDelete(r.id) }} aria-label="Delete" title="Delete" style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '3px', color: '#ef4444' }}><Trash2   size={14} /></button>
       </div>
 
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -837,7 +772,7 @@ export function CalibrationPage() {
   const [editRecord, setEditRecord] = useState(null)
   const [activeId, setActiveId] = useState(null)
 
-  useEffect(() => save(records), [records])
+  useEffect(() => { save(records) }, [records])
 
   const saveRecord = (r) => {
     setRecords(prev => {

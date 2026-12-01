@@ -3,6 +3,7 @@ import { Search, Plus, Trash2, X, Copy, Download, Wand2, Code2, Pencil } from 'l
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import { formulaCategories } from '../data/formulas'
+import { DATA_KEYS, loadJSON, saveJSON, newId } from '../lib/storage'
 
 function MathExpr({ expr, block = false }) {
   if (!expr) return null
@@ -153,11 +154,7 @@ function VisualBuilder({ value, onChange }) {
   )
 }
 
-const STORAGE_KEY = 'cie_custom_formulas_v1'
-function loadCustom() {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [] }
-  catch { return [] }
-}
+const loadCustom = () => loadJSON(DATA_KEYS.formulas)
 
 // editing prop: if set, modal is in edit mode and pre-populated
 function AddFormulaModal({ onSave, onClose, editing = null }) {
@@ -200,7 +197,7 @@ function AddFormulaModal({ onSave, onClose, editing = null }) {
           <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 600, color: 'var(--text)' }}>
             {isEditing ? 'Edit Formula' : 'Add Formula'}
           </h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-faint)', padding: '4px' }}>
+          <button onClick={onClose} aria-label="Close" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-faint)', padding: '4px' }}>
             <X size={18} />
           </button>
         </div>
@@ -318,22 +315,22 @@ function FormulaCard({ formula: f, onDelete, onEdit }) {
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '8px' }}>
         <p style={{ margin: 0, fontSize: '13px', fontWeight: 600, color: 'var(--text)', flex: 1, paddingRight: '8px' }}>{f.title}</p>
         <div style={{ display: 'flex', gap: '6px', flexShrink: 0, alignItems: 'center' }}>
-          <button onClick={copyLatex} title="Copy LaTeX"
+          <button onClick={copyLatex} title="Copy LaTeX" aria-label="Copy LaTeX"
                   style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px', color: copied ? 'var(--amber)' : 'var(--text-faint)' }}>
             <Copy size={12} />
           </button>
-          <button onClick={copyCard} title="Copy as text"
+          <button onClick={copyCard} title="Copy as text" aria-label="Copy as text"
                   style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px', color: 'var(--text-faint)' }}>
             <Download size={12} />
           </button>
           {onEdit && (
-            <button onClick={() => onEdit(f)} title="Edit"
+            <button onClick={() => onEdit(f)} title="Edit" aria-label="Edit formula"
                     style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px', color: 'var(--text-faint)' }}>
               <Pencil size={12} />
             </button>
           )}
           {onDelete && (
-            <button onClick={() => onDelete(f.id)} title="Delete"
+            <button onClick={() => { if (window.confirm(`Delete "${f.title}"?`)) onDelete(f.id) }} title="Delete" aria-label="Delete formula"
                     style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px', color: 'var(--text-faint)' }}>
               <Trash2 size={12} />
             </button>
@@ -367,10 +364,10 @@ export function FormulasPage() {
   const [editingFormula, setEditingFormula] = useState(null)
   const [customFormulas, setCustomFormulas] = useState(loadCustom)
 
-  useEffect(() => { localStorage.setItem(STORAGE_KEY, JSON.stringify(customFormulas)) }, [customFormulas])
+  useEffect(() => { saveJSON(DATA_KEYS.formulas, customFormulas) }, [customFormulas])
 
   const saveFormula = (data) => {
-    setCustomFormulas(prev => [...prev, { id: Date.now(), ...data, createdAt: new Date().toISOString() }])
+    setCustomFormulas(prev => [...prev, { id: newId(), ...data, createdAt: new Date().toISOString() }])
     setShowAdd(false)
   }
 

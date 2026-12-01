@@ -1,4 +1,5 @@
-import { Wifi, WifiOff, RefreshCw, Sun, Moon } from 'lucide-react'
+import { Wifi, WifiOff, RefreshCw, Sun, Moon, Settings } from 'lucide-react'
+import { NavLink } from 'react-router-dom'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { usePWAUpdate } from '../hooks/usePWAUpdate'
 import { useTheme } from '../hooks/useTheme'
@@ -39,11 +40,18 @@ export function StatusBar() {
           className="p-1.5 rounded-full transition-colors"
           style={{ background: 'var(--bg-mid)', color: 'var(--text-muted)' }}
           title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+          aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
         >
           {dark ? <Sun size={13} /> : <Moon size={13} />}
         </button>
 
-        <span className={`flex items-center gap-1 font-medium ${isOnline ? 'text-emerald-400' : 'text-red-400'}`}>
+        <NavLink to="/settings" aria-label="Settings" title="Settings"
+                 className="p-1.5 rounded-full"
+                 style={({ isActive }) => ({ background: 'var(--bg-mid)', color: isActive ? 'var(--amber)' : 'var(--text-muted)' })}>
+          <Settings size={13} />
+        </NavLink>
+
+        <span className={`flex items-center gap-1 font-medium ${isOnline ? 'text-ok' : 'text-bad'}`}>
           {isOnline ? <Wifi size={13} /> : <WifiOff size={13} />}
           {isOnline ? 'Online' : 'Offline'}
         </span>

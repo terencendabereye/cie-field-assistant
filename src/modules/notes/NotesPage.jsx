@@ -6,15 +6,10 @@ import katex from 'katex'
 import DOMPurify from 'dompurify'
 import 'katex/dist/katex.min.css'
 
-const STORAGE_KEY = 'cie_notes_v1'
-function loadNotes() {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [] }
-  catch { return [] }
-}
-function saveNotes(notes) {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(notes)) }
-  catch (e) { console.error('Notes save failed (storage full?)', e) }
-}
+import { DATA_KEYS, loadJSON, saveJSON, newId } from '../../lib/storage'
+
+const loadNotes = () => loadJSON(DATA_KEYS.notes)
+const saveNotes = (notes) => saveJSON(DATA_KEYS.notes, notes)
 
 marked.setOptions({ breaks: true, gfm: true })
 
@@ -157,7 +152,7 @@ function ImageThumb({ src, onRemove }) {
         <img src={src} alt="attachment" onClick={() => setExpanded(true)}
              style={{ width: '72px', height: '72px', objectFit: 'cover', borderRadius: '8px', border: '1px solid var(--border)', cursor: 'pointer' }} />
         {onRemove && (
-          <button onClick={onRemove}
+          <button onClick={onRemove} aria-label="Remove image"
                   style={{ position: 'absolute', top: '-6px', right: '-6px', width: '18px', height: '18px', borderRadius: '50%', background: '#ef4444', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}>
             <X size={10} color="white" />
           </button>
@@ -180,13 +175,13 @@ export function NotesPage() {
   const [warning, setWarning] = useState(false)
   const fileRef = useRef(null)
 
-  useEffect(() => saveNotes(notes), [notes])
+  useEffect(() => { saveNotes(notes) }, [notes])
 
   const active = notes.find(n => n.id === activeId)
   const bodyId = `note-body-${activeId}`
 
   const createNote = () => {
-    const note = { id: Date.now(), title: 'New Note', body: '', images: [], createdAt: new Date().toISOString() }
+    const note = { id: newId(), title: 'New Note', body: '', images: [], createdAt: new Date().toISOString() }
     setNotes(prev => [note, ...prev])
     setActiveId(note.id)
     setPreview(false)
@@ -228,22 +223,22 @@ export function NotesPage() {
 
       {/* Header */}
       <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 12px', borderBottom: '1px solid var(--border)', background: 'var(--bg-light)' }}>
-        <button onClick={() => { setActiveId(null); setPreview(false) }}
+        <button onClick={() => { setActiveId(null); setPreview(false) }} aria-label="Back to notes"
                 style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-faint)', padding: '2px' }}>
           <ChevronLeft size={20} />
         </button>
         <input value={active.title} onChange={e => update('title', e.target.value)}
                style={{ flex: 1, background: 'transparent', border: 'none', outline: 'none', fontWeight: 600, fontSize: '14px', color: 'var(--text)' }}
                placeholder="Note title" />
-        <button onClick={() => setPreview(v => !v)} title={preview ? 'Edit' : 'Preview'}
+        <button onClick={() => setPreview(v => !v)} title={preview ? 'Edit' : 'Preview'} aria-label={preview ? 'Edit' : 'Preview'}
                 style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px', color: preview ? 'var(--amber)' : 'var(--text-faint)' }}>
           {preview ? <Edit3 size={16} /> : <Eye size={16} />}
         </button>
-        <button onClick={() => fileRef.current?.click()} title="Attach image"
+        <button onClick={() => fileRef.current?.click()} title="Attach image" aria-label="Attach image"
                 style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px', color: 'var(--text-faint)' }}>
           <Image size={16} />
         </button>
-        <button onClick={() => deleteNote(active.id)}
+        <button onClick={() => { if (window.confirm('Delete this note?')) deleteNote(active.id) }} aria-label="Delete note" title="Delete note"
                 style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px', color: '#ef4444' }}>
           <Trash2 size={16} />
         </button>

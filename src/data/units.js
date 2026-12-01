@@ -14,6 +14,8 @@ export const unitCategories = [
       { id: 'bar',  label: 'Bar',                 factor: 1e5 },
       { id: 'mbar', label: 'Millibar (mbar)',      factor: 100 },
       { id: 'psi',  label: 'PSI (lb/in²)',         factor: 6894.757 },
+      { id: 'inh2o', label: 'inH₂O (4 °C)',       factor: 249.0889 },
+      { id: 'kgcm2', label: 'kgf/cm²',            factor: 98066.5 },
       { id: 'atm',  label: 'Atmosphere (atm)',     factor: 101325 },
       { id: 'mmhg', label: 'mmHg (Torr)',          factor: 133.322 },
       { id: 'mwc',  label: 'Metres Water Col.',    factor: 9806.65 },
@@ -53,14 +55,24 @@ export const unitCategories = [
       { id: 'w',   label: 'Watt (W)',         factor: 1 },
       { id: 'kw',  label: 'Kilowatt (kW)',    factor: 1e3 },
       { id: 'mw',  label: 'Megawatt (MW)',    factor: 1e6 },
-      { id: 'hp',  label: 'Horsepower (hp)', factor: 745.7 },
+      { id: 'hp',  label: 'Horsepower (mech.)', factor: 745.6999 },
+    ]
+  },
+  {
+    // Apparent power equals real power only at unity power factor, so it is kept
+    // separate from kW/MW to avoid silently mixing the two.
+    id: 'apparent',
+    label: 'Apparent Power',
+    base: 'VA',
+    units: [
+      { id: 'va',  label: 'Volt-amp (VA)',      factor: 1 },
       { id: 'kva', label: 'Kilovolt-amp (kVA)', factor: 1e3 },
       { id: 'mva', label: 'Megavolt-amp (MVA)', factor: 1e6 },
     ]
   },
   {
     id: 'voltage',
-    label: 'Voltage / Current',
+    label: 'Voltage',
     base: 'V',
     units: [
       { id: 'uv', label: 'Microvolt (µV)', factor: 1e-6 },
@@ -118,4 +130,12 @@ export function fromKelvin(kelvin, toId) {
   if (toId === 'c') return kelvin - 273.15
   if (toId === 'f') return (kelvin - 273.15) * 9/5 + 32
   return kelvin
+}
+
+
+export function convert(value, fromUnit, toUnit, category) {
+  if (category.special === 'temperature') {
+    return fromKelvin(toKelvin(value, fromUnit.id), toUnit.id)
+  }
+  return (value * fromUnit.factor) / toUnit.factor
 }

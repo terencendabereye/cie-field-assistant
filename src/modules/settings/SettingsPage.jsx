@@ -1,9 +1,10 @@
-import { useState } from 'react'
-import { Sun, Moon, Type, Trash2, Info, ChevronRight } from 'lucide-react'
+import { useState, useRef } from 'react'
+import { Sun, Moon, Type, Trash2, Info, ChevronRight, Download, Upload } from 'lucide-react'
 import { useTheme } from '../../hooks/useTheme'
 import { useFontSize } from '../../hooks/useFontSize'
+import { buildBackup, parseBackup, applyBackup, clearData } from '../../lib/storage'
 
-const VERSION = '1.1.0'
+const VERSION = __APP_VERSION__
 
 function Section({ title, children }) {
   return (
@@ -24,6 +25,9 @@ function Row({ icon: Icon, label, children, danger, onClick, last }) {
   return (
     <div
       onClick={onClick}
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={onClick ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick() } } : undefined}
       className={`flex items-center gap-3 px-4 py-3.5 ${onClick ? 'cursor-pointer active:opacity-70' : ''}`}
       style={{ borderBottom: last ? 'none' : '1px solid var(--border)' }}
     >
@@ -67,16 +71,40 @@ function ConfirmDialog({ message, onConfirm, onCancel }) {
 export function SettingsPage() {
   const { dark, toggle } = useTheme()
   const { size, setSize } = useFontSize()
-  const [confirm, setConfirm] = useState(null) // 'notes' | 'tasks' | null
+  const [confirm, setConfirm] = useState(null) // 'notes' | 'tasks' | 'calibrations' | null
+  const [msg, setMsg] = useState(null) // { ok, text }
+  const fileRef = useRef(null)
 
-  const clearNotes = () => {
-    localStorage.removeItem('cie_notes_v1')
+  const clearAndReload = (name) => {
+    clearData([name])
     setConfirm(null)
+    window.location.reload() // pages read storage on mount; reload so open state can't re-save old data
   }
 
-  const clearTasks = () => {
-    localStorage.removeItem('cie_schedule_v1')
-    setConfirm(null)
+  const exportBackup = () => {
+    const blob = new Blob([JSON.stringify(buildBackup(), null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `cie-backup-${new Date().toISOString().slice(0, 10)}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+    setMsg({ ok: true, text: 'Backup downloaded' })
+  }
+
+  const importBackup = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    try {
+      const data = parseBackup(await file.text())
+      const counts = applyBackup(data, 'merge')
+      const total = Object.values(counts).reduce((a, b) => a + b, 0)
+      setMsg({ ok: true, text: `Imported ${total} items. Reloading…` })
+      setTimeout(() => window.location.reload(), 800)
+    } catch (err) {
+      setMsg({ ok: false, text: err.message })
+    }
   }
 
   return (
@@ -93,6 +121,7 @@ export function SettingsPage() {
           <Row icon={dark ? Moon : Sun} label={dark ? 'Dark Mode' : 'Light Mode'} last>
             <button
               onClick={toggle}
+              role="switch" aria-checked={dark} aria-label="Dark mode"
               className="relative w-11 h-6 rounded-full transition-colors duration-200"
               style={{ background: dark ? 'var(--amber)' : 'var(--bg-mid)' }}
             >
@@ -115,7 +144,7 @@ export function SettingsPage() {
             <div className="flex items-center gap-2">
               <span className="text-xs mono" style={{ color: 'var(--text-faint)' }}>A</span>
               <input
-                type="range"
+                type="range" aria-label="Font size"
                 min={12}
                 max={22}
                 value={size}
@@ -130,9 +159,16 @@ export function SettingsPage() {
 
         {/* Data Management */}
         <Section title="Data">
+          <Row icon={Download} label="Export backup (JSON)" onClick={exportBackup} />
+          <Row icon={Upload} label="Import backup (merge)" onClick={() => fileRef.current?.click()} />
+          <input ref={fileRef} type="file" accept="application/json,.json" onChange={importBackup} style={{ display: 'none' }} />
           <Row icon={Trash2} label="Clear all notes" danger onClick={() => setConfirm('notes')} />
-          <Row icon={Trash2} label="Clear all tasks" danger onClick={() => setConfirm('tasks')} last />
+          <Row icon={Trash2} label="Clear all tasks" danger onClick={() => setConfirm('tasks')} />
+          <Row icon={Trash2} label="Clear all calibrations" danger onClick={() => setConfirm('calibrations')} last />
         </Section>
+        <p className="text-xs px-1" role="status" style={{ color: msg ? (msg.ok ? '#4ade80' : '#f87171') : 'var(--text-faint)' }}>
+          {msg ? msg.text : 'Data lives only on this device. Export a backup regularly.'}
+        </p>
 
         {/* App Info */}
         <Section title="About">
@@ -147,17 +183,10 @@ export function SettingsPage() {
       </div>
 
       {/* Confirm dialogs */}
-      {confirm === 'notes' && (
+      {confirm && (
         <ConfirmDialog
-          message="Delete all notes? This cannot be undone."
-          onConfirm={clearNotes}
-          onCancel={() => setConfirm(null)}
-        />
-      )}
-      {confirm === 'tasks' && (
-        <ConfirmDialog
-          message="Delete all tasks? This cannot be undone."
-          onConfirm={clearTasks}
+          message={`Delete all ${confirm}? This cannot be undone.`}
+          onConfirm={() => clearAndReload(confirm)}
           onCancel={() => setConfirm(null)}
         />
       )}

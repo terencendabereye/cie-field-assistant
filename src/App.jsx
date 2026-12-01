@@ -8,6 +8,7 @@ import { UnitConverter } from './modules/tools/UnitConverter'
 const NotesPage = lazy(() => import('./modules/notes/NotesPage').then(m => ({ default: m.NotesPage })))
 import { SchedulePage } from './modules/schedule/SchedulePage'
 const FormulasPage = lazy(() => import('./modules/FormulasPage').then(m => ({ default: m.FormulasPage })))
+const SettingsPage = lazy(() => import('./modules/settings/SettingsPage').then(m => ({ default: m.SettingsPage })))
 const CalibrationPage = lazy(() => import('./modules/calibration/CalibrationPage').then(m => ({ default: m.CalibrationPage })))
 
 export default function App() {
@@ -34,6 +35,8 @@ export default function App() {
             <Route path="/schedule"    element={<SchedulePage />} />
             <Route path="/formulas"    element={<FormulasPage />} />
             <Route path="/calibration" element={<CalibrationPage />} />
+            <Route path="/settings"    element={<SettingsPage />} />
+            <Route path="*"            element={<Navigate to="/tools/interpolation" replace />} />
           </Routes>
           </Suspense>
         </main>
