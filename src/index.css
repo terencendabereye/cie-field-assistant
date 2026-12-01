@@ -50,7 +50,10 @@ html, body {
   top: 0;
   left: 0;
   right: 0;
-  bottom: 0;
+  /* Don't pin to bottom:0 — in iOS standalone PWAs that edge can stop short of the
+     screen bottom, leaving a gap under the nav. Use the large viewport height instead. */
+  height: 100vh;
+  height: 100lvh;
   display: flex;
   flex-direction: column;
   background: var(--bg);
