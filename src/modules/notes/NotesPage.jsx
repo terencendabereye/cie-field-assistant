@@ -3,6 +3,7 @@ import { Plus, Trash2, ChevronLeft, Eye, Edit3, Image, X, AlertTriangle,
          Bold, Italic, Heading1, Heading2, List, ListOrdered, Quote, Code, Minus } from 'lucide-react'
 import { marked } from 'marked'
 import katex from 'katex'
+import DOMPurify from 'dompurify'
 import 'katex/dist/katex.min.css'
 
 const STORAGE_KEY = 'cie_notes_v1'
@@ -10,7 +11,10 @@ function loadNotes() {
   try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [] }
   catch { return [] }
 }
-function saveNotes(notes) { localStorage.setItem(STORAGE_KEY, JSON.stringify(notes)) }
+function saveNotes(notes) {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(notes)) }
+  catch (e) { console.error('Notes save failed (storage full?)', e) }
+}
 
 marked.setOptions({ breaks: true, gfm: true })
 
@@ -27,7 +31,7 @@ function renderMath(text) {
 }
 
 function MarkdownPreview({ content }) {
-  const html = marked.parse(renderMath(content || ''))
+  const html = DOMPurify.sanitize(marked.parse(renderMath(content || '')))
   return (
     <div className="md-preview"
          style={{ color: 'var(--text)', fontSize: '14px', lineHeight: 1.7 }}
@@ -325,7 +329,7 @@ export function NotesPage() {
             </div>
             {note.body && (
               <p style={{ margin: '4px 0 0', fontSize: '11px', color: 'var(--text-faint)', lineHeight: 1.5, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                {note.body.replace(/[#*`_~\[\]>$]/g, '').slice(0, 120)}
+                {note.body.replace(/[#*`_~[\]>$]/g, '').slice(0, 120)}
               </p>
             )}
             {(note.images || []).length > 0 && (

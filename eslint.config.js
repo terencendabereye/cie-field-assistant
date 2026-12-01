@@ -23,7 +23,12 @@ export default defineConfig([
       },
     },
     rules: {
-      'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
+      'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]', argsIgnorePattern: '^[A-Z_]' }],
     },
+  },
+  {
+    // Context providers legitimately export a hook alongside the provider component
+    files: ['src/hooks/**'],
+    rules: { 'react-refresh/only-export-components': 'off' },
   },
 ])

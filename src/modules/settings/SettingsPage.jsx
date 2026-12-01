@@ -66,7 +66,7 @@ function ConfirmDialog({ message, onConfirm, onCancel }) {
 
 export function SettingsPage() {
   const { dark, toggle } = useTheme()
-  const { size, setSize, sizes } = useFontSize()
+  const { size, setSize } = useFontSize()
   const [confirm, setConfirm] = useState(null) // 'notes' | 'tasks' | null
 
   const clearNotes = () => {

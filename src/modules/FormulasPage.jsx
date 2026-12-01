@@ -4,14 +4,14 @@ import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import { formulaCategories } from '../data/formulas'
 
-function Math({ expr, block = false }) {
+function MathExpr({ expr, block = false }) {
   if (!expr) return null
+  let html = null
   try {
-    const html = katex.renderToString(expr, { throwOnError: false, displayMode: block })
-    return <span dangerouslySetInnerHTML={{ __html: html }} style={{ color: 'var(--amber)' }} />
-  } catch {
-    return <span style={{ color: 'var(--amber)', fontFamily: 'monospace' }}>{expr}</span>
-  }
+    html = katex.renderToString(expr, { throwOnError: false, displayMode: block })
+  } catch { /* fall through to plain text */ }
+  if (html === null) return <span style={{ color: 'var(--amber)', fontFamily: 'monospace' }}>{expr}</span>
+  return <span dangerouslySetInnerHTML={{ __html: html }} style={{ color: 'var(--amber)' }} />
 }
 
 const SNIPPETS = [
@@ -256,7 +256,7 @@ function AddFormulaModal({ onSave, onClose, editing = null }) {
             <label style={labelStyle}>Preview</label>
             <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '8px', padding: '14px 16px', minHeight: '52px', display: 'flex', alignItems: 'center', justifyContent: 'center', overflowX: 'auto' }}>
               {expr
-                ? <Math expr={expr} block />
+                ? <MathExpr expr={expr} block />
                 : <span style={{ fontSize: '12px', color: 'var(--text-faint)' }}>Preview appears here</span>
               }
             </div>
@@ -276,7 +276,7 @@ function AddFormulaModal({ onSave, onClose, editing = null }) {
                       style={{ ...inputStyle, resize: 'none', fontFamily: varsLatex ? 'monospace' : "'Barlow', sans-serif", fontSize: '13px' }} />
             {varsLatex && vars && (
               <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '6px', padding: '8px 12px', overflowX: 'auto' }}>
-                <Math expr={vars} />
+                <MathExpr expr={vars} />
               </div>
             )}
           </div>
@@ -301,7 +301,7 @@ function FormulaCard({ formula: f, onDelete, onEdit }) {
       await navigator.clipboard.writeText(f.expr || '')
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
-    } catch {}
+    } catch { /* clipboard unavailable */ }
   }
 
   const copyCard = async () => {
@@ -310,7 +310,7 @@ function FormulaCard({ formula: f, onDelete, onEdit }) {
       await navigator.clipboard.writeText(text)
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
-    } catch {}
+    } catch { /* clipboard unavailable */ }
   }
 
   return (
@@ -342,12 +342,12 @@ function FormulaCard({ formula: f, onDelete, onEdit }) {
       </div>
 
       <div style={{ overflowX: 'auto', padding: '4px 0', marginBottom: '6px' }}>
-        <Math expr={f.expr} block />
+        <MathExpr expr={f.expr} block />
       </div>
 
       {f.vars && (
         <div style={{ fontSize: '11px', color: 'var(--text-faint)', lineHeight: 1.6 }}>
-          {f.varsLatex ? <Math expr={f.vars} /> : <span>{f.vars}</span>}
+          {f.varsLatex ? <MathExpr expr={f.vars} /> : <span>{f.vars}</span>}
         </div>
       )}
 

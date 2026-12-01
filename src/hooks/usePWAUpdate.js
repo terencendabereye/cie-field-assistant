@@ -1,4 +1,3 @@
-import { useState, useEffect } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 
 // This hook wraps vite-plugin-pwa's useRegisterSW.

@@ -4,7 +4,8 @@ import { jsPDF } from 'jspdf'
 
 const STORAGE_KEY = 'cie_calibrations_v1'
 function load() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [] } catch { return [] } }
-function save(d) { localStorage.setItem(STORAGE_KEY, JSON.stringify(d)) }
+function save(d) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(d)) } catch (e) { console.error('Calibration save failed', e) } }
+const newId = () => Date.now()
 
 // ── Instrument types ──────────────────────────────────────────────
 // outputMode:
@@ -299,7 +300,7 @@ function CalibWizard({ onSave, onClose, existing = null }) {
 
   const finish = () => {
     onSave({
-      id: existing?.id || Date.now(),
+      id: existing?.id || newId(),
       typeId,
       tag: tag.trim() || 'Untagged',
       tech: tech.trim(),
@@ -748,7 +749,7 @@ function CalibRecord({ record: r, onBack, onDelete, onEdit }) {
   const fmtDate = (d) => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : null
 
   const copyText = async () => {
-    try { await navigator.clipboard.writeText(buildTextReport(r)); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch {}
+    try { await navigator.clipboard.writeText(buildTextReport(r)); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch { /* clipboard unavailable */ }
   }
 
   const metaRow = (label, value) => value ? (

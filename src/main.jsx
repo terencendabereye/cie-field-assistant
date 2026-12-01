@@ -14,3 +14,6 @@ createRoot(document.getElementById('root')).render(
     </ThemeProvider>
   </StrictMode>,
 )
+
+// Ask the browser not to evict notes/calibration data under storage pressure
+navigator.storage?.persist?.()
