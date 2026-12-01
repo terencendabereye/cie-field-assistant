@@ -3,15 +3,16 @@ import { Search, Plus, Trash2, X, Copy, Download, Wand2, Code2, Pencil } from 'l
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import { formulaCategories } from '../data/formulas'
+import { DATA_KEYS, loadJSON, saveJSON, newId } from '../lib/storage'
 
-function Math({ expr, block = false }) {
+function MathExpr({ expr, block = false }) {
   if (!expr) return null
+  let html = null
   try {
-    const html = katex.renderToString(expr, { throwOnError: false, displayMode: block })
-    return <span dangerouslySetInnerHTML={{ __html: html }} style={{ color: 'var(--amber)' }} />
-  } catch {
-    return <span style={{ color: 'var(--amber)', fontFamily: 'monospace' }}>{expr}</span>
-  }
+    html = katex.renderToString(expr, { throwOnError: false, displayMode: block })
+  } catch { /* fall through to plain text */ }
+  if (html === null) return <span style={{ color: 'var(--amber)', fontFamily: 'monospace' }}>{expr}</span>
+  return <span dangerouslySetInnerHTML={{ __html: html }} style={{ color: 'var(--amber)' }} />
 }
 
 const SNIPPETS = [
@@ -153,11 +154,7 @@ function VisualBuilder({ value, onChange }) {
   )
 }
 
-const STORAGE_KEY = 'cie_custom_formulas_v1'
-function loadCustom() {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [] }
-  catch { return [] }
-}
+const loadCustom = () => loadJSON(DATA_KEYS.formulas)
 
 // editing prop: if set, modal is in edit mode and pre-populated
 function AddFormulaModal({ onSave, onClose, editing = null }) {
@@ -200,7 +197,7 @@ function AddFormulaModal({ onSave, onClose, editing = null }) {
           <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 600, color: 'var(--text)' }}>
             {isEditing ? 'Edit Formula' : 'Add Formula'}
           </h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-faint)', padding: '4px' }}>
+          <button onClick={onClose} aria-label="Close" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-faint)', padding: '4px' }}>
             <X size={18} />
           </button>
         </div>
@@ -256,7 +253,7 @@ function AddFormulaModal({ onSave, onClose, editing = null }) {
             <label style={labelStyle}>Preview</label>
             <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '8px', padding: '14px 16px', minHeight: '52px', display: 'flex', alignItems: 'center', justifyContent: 'center', overflowX: 'auto' }}>
               {expr
-                ? <Math expr={expr} block />
+                ? <MathExpr expr={expr} block />
                 : <span style={{ fontSize: '12px', color: 'var(--text-faint)' }}>Preview appears here</span>
               }
             </div>
@@ -276,7 +273,7 @@ function AddFormulaModal({ onSave, onClose, editing = null }) {
                       style={{ ...inputStyle, resize: 'none', fontFamily: varsLatex ? 'monospace' : "'Barlow', sans-serif", fontSize: '13px' }} />
             {varsLatex && vars && (
               <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '6px', padding: '8px 12px', overflowX: 'auto' }}>
-                <Math expr={vars} />
+                <MathExpr expr={vars} />
               </div>
             )}
           </div>
@@ -301,7 +298,7 @@ function FormulaCard({ formula: f, onDelete, onEdit }) {
       await navigator.clipboard.writeText(f.expr || '')
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
-    } catch {}
+    } catch { /* clipboard unavailable */ }
   }
 
   const copyCard = async () => {
@@ -310,7 +307,7 @@ function FormulaCard({ formula: f, onDelete, onEdit }) {
       await navigator.clipboard.writeText(text)
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
-    } catch {}
+    } catch { /* clipboard unavailable */ }
   }
 
   return (
@@ -318,22 +315,22 @@ function FormulaCard({ formula: f, onDelete, onEdit }) {
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '8px' }}>
         <p style={{ margin: 0, fontSize: '13px', fontWeight: 600, color: 'var(--text)', flex: 1, paddingRight: '8px' }}>{f.title}</p>
         <div style={{ display: 'flex', gap: '6px', flexShrink: 0, alignItems: 'center' }}>
-          <button onClick={copyLatex} title="Copy LaTeX"
+          <button onClick={copyLatex} title="Copy LaTeX" aria-label="Copy LaTeX"
                   style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px', color: copied ? 'var(--amber)' : 'var(--text-faint)' }}>
             <Copy size={12} />
           </button>
-          <button onClick={copyCard} title="Copy as text"
+          <button onClick={copyCard} title="Copy as text" aria-label="Copy as text"
                   style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px', color: 'var(--text-faint)' }}>
             <Download size={12} />
           </button>
           {onEdit && (
-            <button onClick={() => onEdit(f)} title="Edit"
+            <button onClick={() => onEdit(f)} title="Edit" aria-label="Edit formula"
                     style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px', color: 'var(--text-faint)' }}>
               <Pencil size={12} />
             </button>
           )}
           {onDelete && (
-            <button onClick={() => onDelete(f.id)} title="Delete"
+            <button onClick={() => { if (window.confirm(`Delete "${f.title}"?`)) onDelete(f.id) }} title="Delete" aria-label="Delete formula"
                     style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px', color: 'var(--text-faint)' }}>
               <Trash2 size={12} />
             </button>
@@ -342,12 +339,12 @@ function FormulaCard({ formula: f, onDelete, onEdit }) {
       </div>
 
       <div style={{ overflowX: 'auto', padding: '4px 0', marginBottom: '6px' }}>
-        <Math expr={f.expr} block />
+        <MathExpr expr={f.expr} block />
       </div>
 
       {f.vars && (
         <div style={{ fontSize: '11px', color: 'var(--text-faint)', lineHeight: 1.6 }}>
-          {f.varsLatex ? <Math expr={f.vars} /> : <span>{f.vars}</span>}
+          {f.varsLatex ? <MathExpr expr={f.vars} /> : <span>{f.vars}</span>}
         </div>
       )}
 
@@ -367,10 +364,10 @@ export function FormulasPage() {
   const [editingFormula, setEditingFormula] = useState(null)
   const [customFormulas, setCustomFormulas] = useState(loadCustom)
 
-  useEffect(() => { localStorage.setItem(STORAGE_KEY, JSON.stringify(customFormulas)) }, [customFormulas])
+  useEffect(() => { saveJSON(DATA_KEYS.formulas, customFormulas) }, [customFormulas])
 
   const saveFormula = (data) => {
-    setCustomFormulas(prev => [...prev, { id: Date.now(), ...data, createdAt: new Date().toISOString() }])
+    setCustomFormulas(prev => [...prev, { id: newId(), ...data, createdAt: new Date().toISOString() }])
     setShowAdd(false)
   }
 

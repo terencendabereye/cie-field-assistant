@@ -84,3 +84,21 @@ body { overscroll-behavior: none; }
 .md-preview tr:nth-child(even) td { background: rgba(255,255,255,0.03); }
 .md-preview hr { border: none; border-top: 1px solid var(--border); margin: 1em 0; }
 .md-preview a { color: var(--amber); text-decoration: underline; }
+/* ── Theme-aware text utilities (replace hard-coded Tailwind slate colours) ── */
+[data-theme="dark"] { color-scheme: dark; }
+[data-theme="light"] { color-scheme: light; }
+.text-main  { color: var(--text); }
+.text-muted { color: var(--text-muted); }
+.text-faint { color: var(--text-muted); opacity: 0.8; }
+.text-amber-app { color: var(--amber); }
+.border-amber-app { border-color: var(--amber); }
+.bg-amber-app { background: var(--amber); color: var(--bg); }
+.hover\:text-main:hover { color: var(--text); }
+.hover\:text-danger:hover { color: #ef4444; }
+.text-ok { color: #059669; }
+[data-theme="dark"] .text-ok { color: #34d399; }
+.text-bad { color: #dc2626; }
+[data-theme="dark"] .text-bad { color: #f87171; }
+
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
